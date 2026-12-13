@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DaVinciBot — Simulateur RoboNexus</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-card">
+      <h2>Importer un robot (.glb)</h2>
+      <p>Relâchez le fichier SolidWorks pour l'analyser et l'ajouter aux modèles.</p>
+    </div>
+  </div>
+
+  <!-- Barre supérieure -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">DVB</span>
+      <span class="brand-name">RoboNexus <span class="muted">Sim</span></span>
+    </div>
+
+    <div class="scoreboard">
+      <div class="score team-blue">
+        <span class="score-label">Bleu</span>
+        <span class="score-value" id="score-purple">0</span>
+      </div>
+      <div class="clock">
+        <span class="phase" id="match-phase-badge">Prêt</span>
+        <span class="timer" id="match-timer">03:00.0</span>
+      </div>
+      <div class="score team-orange">
+        <span class="score-value" id="score-orange">0</span>
+        <span class="score-label">Orange</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-match-start" class="btn btn-primary">Lancer</button>
+      <button id="btn-match-reset" class="btn">Reset</button>
+      <select id="select-game-mode" class="select">
+        <option value="match">Match 3:00</option>
+        <option value="practice">Entraînement libre</option>
+        <option value="tiebreaker">Golden Flag</option>
+      </select>
+      <span class="sep"></span>
+      <button id="btn-share" class="btn" title="Partager le simulateur">Partager</button>
+      <button id="btn-toggle-help" class="btn btn-icon" title="Commandes">?</button>
+    </div>
+  </header>
+
+  <div id="alert-banner" class="alert-banner hidden"></div>
+
+  <main class="workspace">
+    <!-- Panneau gauche : électro-aimants -->
+    <aside class="panel panel-left">
+      <section class="card">
+        <div class="card-head">
+          <h3>Électro-aimants</h3>
+          <span class="chip" id="magnet-robot-chip">Hermès · Bleu</span>
+        </div>
+        <div class="magnet-diagram">
+          <div class="diagram-front">Avant</div>
+          <div class="chassis-svg-box" id="magnet-slots-visual"></div>
+        </div>
+        <div class="legend">
+          <span><i class="dot off"></i>Coupé</span>
+          <span><i class="dot armed"></i>Actif</span>
+          <span><i class="dot locked"></i>Drapeau</span>
+        </div>
+        <div class="row gap">
+          <button id="btn-magnets-all-on" class="btn btn-primary flex">Tout activer</button>
+          <button id="btn-magnets-all-off" class="btn flex">Tout lâcher</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Portée des aimants</h3>
+          <span class="value" id="label-magnet-range">9.0 cm</span>
+        </div>
+        <input type="range" id="slider-magnet-range" min="2.0" max="24.0" step="0.5" value="9.0" />
+        <div class="card-head mt">
+          <h3>Vitesse de centrage</h3>
+          <span class="value" id="label-pull-speed">Rapide</span>
+        </div>
+        <input type="range" id="slider-pull-speed" min="6" max="32" step="2" value="18" />
+        <label class="check"><input type="checkbox" id="chk-show-mag-cones" checked /> Afficher les zones de capture</label>
+        <label class="check"><input type="checkbox" id="chk-detach-impact" /> Décrochage sur choc violent</label>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h3>Zones de score</h3><span class="muted small">max 3 / zone</span></div>
+        <div id="zones-status-list" class="zones"></div>
+      </section>
+    </aside>
+
+    <!-- Vue 3D centrale -->
+    <section class="viewport-container" id="viewport-container">
+      <canvas id="sim-canvas"></canvas>
+
+      <div class="view-bar" id="camera-buttons">
+        <button class="seg" data-cam="top" title="T / F1">Dessus</button>
+        <button class="seg" data-cam="side_purple" title="F2">Côté bleu</button>
+        <button class="seg" data-cam="side_orange" title="F3">Côté orange</button>
+        <button class="seg" data-cam="side_left" title="F4">Gauche</button>
+        <button class="seg" data-cam="side_right" title="F5">Droite</button>
+        <button class="seg active" data-cam="iso" title="F6">3D</button>
+        <button class="seg" data-cam="chase" title="C">Suivi</button>
+      </div>
+
+      <div class="view-tools">
+        <button id="btn-toggle-trails" class="seg">Traces</button>
+        <button id="btn-clear-trails" class="seg">Effacer</button>
+        <button id="btn-toggle-theme" class="seg">Clair</button>
+      </div>
+
+      <div class="hud">
+        <div><span>Robot piloté</span><strong id="telem-robot-name">Hermès · Bleu</strong></div>
+        <button id="btn-hud-switch" class="btn-hud" title="Changer le robot piloté (Touche Tab)">Changer ⇄</button>
+        <div><span>Vitesse</span><strong id="telem-speed">0.00 m/s</strong></div>
+        <div><span>Distance</span><strong id="telem-distance">0.00 m</strong></div>
+        <div><span>Drapeaux</span><strong id="telem-held">0 / 7</strong></div>
+        <div><span>Manette</span><strong id="telem-gamepad">—</strong></div>
+      </div>
+    </section>
+
+    <!-- Panneau droit : Sélection Robot + Éditeur de Trajectoire Autonome 45s + Configuration -->
+    <aside class="panel panel-right">
+      <!-- Sélecteur permanent des 4 robots -->
+      <section class="card compact-card">
+        <div class="card-head">
+          <h3>Robot sélectionné</h3>
+          <button id="btn-switch-robot" class="btn btn-xs" title="Passer au robot suivant (Touche Tab)">Changer (Tab)</button>
+        </div>
+        <div id="robot-quick-grid" class="robot-quick-grid"></div>
+      </section>
+
+      <!-- Onglets Droite : Éditeur Trajectoire 45s vs Configuration Match -->
+      <div class="right-tabs">
+        <button class="rtab active" data-rtab="traj">Trajectoire 45s</button>
+        <button class="rtab" data-rtab="config">Match & Robots</button>
+      </div>
+
+      <!-- ONGLET 1 : ÉDITEUR & HISTORIQUE DE TRAJECTOIRES AUTONOMES (45s) -->
+      <div id="rtab-pane-traj" class="rtab-pane">
+        <section class="card">
+          <div class="card-head">
+            <h3>Stratégie autonome</h3>
+            <div class="row gap-xs">
+              <button id="btn-strat-new" class="btn btn-xs" title="Créer une nouvelle stratégie vierge">Nouvelle</button>
+              <button id="btn-strat-dup" class="btn btn-xs" title="Dupliquer cette stratégie">Copier</button>
+              <button id="btn-strat-rename" class="btn btn-xs" title="Renommer la stratégie">Nom</button>
+            </div>
+          </div>
+          <select id="select-strategy" class="select full"></select>
+
+          <div class="row gap mt-8">
+            <button id="btn-traj-test" class="btn btn-primary flex" title="Exécuter toutes les trajectoires pendant les 45 secondes d'Autonome">▶ Tester les 45s</button>
+            <button id="btn-traj-stop" class="btn" title="Arrêter et replacer au départ">Stop</button>
+          </div>
+          <label class="check"><input type="checkbox" id="chk-auto-in-match" checked /> Exécuter durant les 45s du Match 3:00</label>
+        </section>
+
+        <!-- Manipulation & Enregistrement de position -->
+        <section class="card">
+          <div class="card-head">
+            <h3>Position & orientation</h3>
+            <label class="toggle-mini" title="Déplacer et orienter le robot directement à la souris sur le terrain">
+              <input type="checkbox" id="chk-mouse-gizmo" checked /> Souris 3D
+            </label>
+          </div>
+          <p class="hint">Glissez le robot et sa flèche cyan sur le terrain (ou pilotez au clavier), puis sauvegardez l'étape.</p>
+
+          <div class="pose-inputs">
+            <label>X (m)<input type="number" id="pose-x" step="0.02" min="-1.85" max="1.85" class="input" /></label>
+            <label>Z (m)<input type="number" id="pose-z" step="0.02" min="-1.85" max="1.85" class="input" /></label>
+            <label>Cap (°)<input type="number" id="pose-yaw" step="5" min="-180" max="180" class="input" /></label>
+          </div>
+
+          <div class="row gap mt-8">
+            <select id="pose-mag-action" class="select flex" title="Action des électro-aimants sur ce point">
+              <option value="auto">Aimants : état actuel</option>
+              <option value="arm_all">Tout activer (collecte)</option>
+              <option value="drop_all">Tout lâcher à l'arrivée</option>
+              <option value="keep">Conserver l'état</option>
+            </select>
+            <button id="btn-add-waypoint" class="btn btn-primary" title="Raccourci clavier : Touche P">+ Sauvegarder (P)</button>
+          </div>
+        </section>
+
+        <!-- Historique complet des mouvements (45s) -->
+        <section class="card history-card">
+          <div class="card-head">
+            <h3>Historique des mouvements</h3>
+            <span class="value" id="traj-time-summary">0.0 s / 45.0 s</span>
+          </div>
+          <div class="time-progress">
+            <div class="time-progress-bar" id="traj-time-bar"></div>
+          </div>
+
+          <div id="traj-steps-list" class="steps-list"></div>
+
+          <div class="row between mt-8">
+            <div class="row gap-xs">
+              <button id="btn-traj-export" class="btn btn-xs" title="Télécharger la trajectoire en JSON (pour le robot réel)">Exporter JSON</button>
+              <label class="btn btn-xs file-btn" title="Charger un fichier JSON de trajectoire">
+                Importer
+                <input type="file" id="input-traj-import" accept=".json" hidden />
+              </label>
+            </div>
+            <button id="btn-traj-clear" class="btn btn-xs muted-btn" title="Effacer les étapes de ce robot">Vider</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- ONGLET 2 : CONFIGURATION MATCH & ROBOTS -->
+      <div id="rtab-pane-config" class="rtab-pane hidden">
+        <section class="card">
+          <div class="card-head"><h3>Rôles des 4 robots</h3></div>
+          <div id="robot-roster" class="roster"></div>
+          <label class="check mt"><input type="checkbox" id="chk-others-ai" /> IA sur les robots non pilotés</label>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h3>Configuration CAO</h3></div>
+          <label class="field">Robots en jeu
+            <select id="select-lineup" class="select">
+              <option value="2v2">4 robots (2 contre 2)</option>
+              <option value="1v1">2 robots (Hermès contre Hermès)</option>
+              <option value="2v0">Équipe bleue seule</option>
+              <option value="1v0">Hermès seul</option>
+            </select>
+          </label>
+          <label class="field">Modèle CAO
+            <select id="select-model-all" class="select"></select>
+          </label>
+          <label class="check"><input type="checkbox" id="chk-field-centric" /> Pilotage référentiel terrain</label>
+          <label class="check"><input type="checkbox" id="chk-omni-wheels" checked /> Roues omni Ø100 mm</label>
+          <div class="row gap mt">
+            <label class="btn flex file-btn">Importer .glb<input type="file" id="input-upload-glb" accept=".glb" hidden /></label>
+            <button id="btn-open-config" class="btn flex">Aimants…</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modale configuration robot -->
+  <div id="modal-config" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Configuration du robot</h2>
+        <button id="btn-close-config" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grid3">
+          <label class="field">Profil<select id="cfg-profile-select" class="select"></select></label>
+          <label class="field">Nom<input type="text" id="cfg-name" class="input" /></label>
+          <label class="field">Vitesse max (m/s)<input type="number" id="cfg-speed" step="0.05" min="0.3" max="5" class="input" /></label>
+          <label class="field">Accélération (m/s²)<input type="number" id="cfg-accel" step="0.5" min="1" max="20" class="input" /></label>
+          <label class="field">Avant CAO
+            <select id="cfg-yaw" class="select">
+              <option value="0">+X</option><option value="90">+Z</option><option value="180">−X</option><option value="270">−Z</option>
+            </select>
+          </label>
+          <label class="field">Hauteur sol (m)<input type="text" id="cfg-ground" placeholder="auto" class="input" /></label>
+        </div>
+        <div class="inspection" id="cfg-inspection-status"></div>
+        <div class="row between mt">
+          <h3>Électro-aimants (m, repère robot)</h3>
+          <div class="row gap">
+            <button id="btn-cfg-autodetect" class="btn">Détecter</button>
+            <button id="btn-cfg-add-mag" class="btn">Ajouter</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>#</th><th>Nom</th><th>X</th><th>Y</th><th>Z</th><th></th></tr></thead>
+            <tbody id="cfg-magnets-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span class="muted small">Glissez un .glb sur la fenêtre pour importer un nouveau robot.</span>
+        <button id="btn-cfg-apply" class="btn btn-primary">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale partage -->
+  <div id="modal-share" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2>Partager le simulateur</h2>
+        <button id="btn-close-share" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body prose">
+        <p><strong>Lien GitHub Pages</strong> — toute l'application est hébergée en statique sur GitHub Pages : partagez simplement l'URL ci-dessous sur Discord pour que chacun puisse tester ses trajectoires sans installation.</p>
+        <p><strong>Export des trajectoires</strong> — utilisez les boutons <code>Exporter JSON</code> / <code>Importer</code> dans l'onglet <em>Trajectoire 45s</em> pour échanger vos séquences autonomes entre membres.</p>
+        <div class="row gap mt">
+          <input type="text" id="share-url" class="input flex" readonly />
+          <button id="btn-copy-url" class="btn btn-primary">Copier</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale aide -->
+  <div id="modal-help" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2>Commandes</h2>
+        <button id="btn-close-help" class="btn btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <table class="keys">
+          <tr><td><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Déplacement omnidirectionnel</td></tr>
+          <tr><td><kbd>A</kbd> <kbd>E</kbd></td><td>Rotation gauche / droite</td></tr>
+          <tr><td><kbd>P</kbd></td><td>Sauvegarder la position dans la trajectoire 45s</td></tr>
+          <tr><td>Souris sur robot</td><td>Glisser le disque ou la flèche cyan pour placer / orienter</td></tr>
+          <tr><td><kbd>1</kbd> … <kbd>7</kbd></td><td>Activer / couper un aimant individuel</td></tr>
+          <tr><td><kbd>Espace</kbd> / <kbd>G</kbd></td><td>Tout activer / tout lâcher</td></tr>
+          <tr><td><kbd>Shift</kbd> / <kbd>Ctrl</kbd></td><td>Rapide / précision (Shift aimante aussi le cap à 45°)</td></tr>
+          <tr><td><kbd>Tab</kbd></td><td>Sélectionner le robot suivant (Hermès / Argos)</td></tr>
+          <tr><td><kbd>T</kbd> <kbd>F1</kbd>–<kbd>F6</kbd> <kbd>C</kbd></td><td>Vues : dessus, côtés, 3D, suivi</td></tr>
+          <tr><td>Manette</td><td>Sticks · LB/RB choix aimant · A activer · X tout · B lâcher · Y vue</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

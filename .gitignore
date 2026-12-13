@@ -1,0 +1,10 @@
+# Internal DaVinciBot project documents & raw CAD sources (not needed by WebGL runtime)
+docs/
+assets/*.STL
+assets/*.stl
+
+# Local Python / OS artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
