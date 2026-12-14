@@ -41,6 +41,8 @@ class RoboNexusSimulator {
 
     this.cameraMode = 'iso';
     this.camGlide = null;
+    this._mobileDriverView = false;
+    this._camDirVec = new THREE.Vector3();
     this.studioTheme = 'studio';
     this.showMagnetCones = true;
     this.showTrails = true;
@@ -71,13 +73,21 @@ class RoboNexusSimulator {
     this._animate();
   }
 
+  _isMobileViewport() {
+    return (
+      window.innerWidth <= 960 ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 1180)
+    );
+  }
+
   _initThree() {
+    const isMob = this._isMobileViewport();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMob ? 1.75 : 2));
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -113,7 +123,8 @@ class RoboNexusSimulator {
     this.dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
     this.dirLight.position.set(3.2, 5.8, 2.8);
     this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
+    const shadowRes = isMob ? 1024 : 2048;
+    this.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.dirLight.shadow.camera.near = 0.5;
     this.dirLight.shadow.camera.far = 16;
     const d = 2.85;
@@ -148,7 +159,12 @@ class RoboNexusSimulator {
     this.scene.add(this.arenaGroup, this.overlaysGroup, this.trailsGroup, this.flagsGroup, this.robotsGroup);
 
     this._applyStudioTheme('studio');
+    this._onResize();
     window.addEventListener('resize', () => this._onResize());
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => this._onResize(), 90);
+    });
+    window.visualViewport?.addEventListener('resize', () => this._onResize());
   }
 
   _initTrajectoryManager() {
@@ -200,9 +216,12 @@ class RoboNexusSimulator {
   }
 
   _onResize() {
-    const w = this.container.clientWidth;
+    const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    // Sur smartphone tenu à la verticale (portrait), élargit le FOV vertical pour que tout le terrain 4x4m reste visible
+    this.camera.fov = aspect < 0.95 ? Math.min(78, 46 / Math.pow(aspect, 0.64)) : 46;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
@@ -489,6 +508,12 @@ class RoboNexusSimulator {
     if (!this.robots.some((r) => r.id === robotId)) return;
     this.focusRobotId = robotId;
     this.traj.selectedStepIdx = -1;
+    if (this._mobileDriverView) {
+      const rob = this.robots.find((r) => r.id === robotId);
+      if (rob) {
+        this.setCameraMode(rob.team === 'orange' ? 'side_orange' : 'side_purple', true);
+      }
+    }
     this._applyPilotAssignments();
     this._renderQuickRobotGrid();
     this._renderRobotRoster();
@@ -1220,8 +1245,23 @@ class RoboNexusSimulator {
       }
     }
 
+    // Vecteur avant horizontal de la caméra active (pour pilotage référentiel terrain intuitif quel que soit l'angle de vue)
+    this.camera.getWorldDirection(this._camDirVec);
+    let camFx = this._camDirVec.x;
+    let camFz = this._camDirVec.z;
+    const camHoriz = Math.hypot(camFx, camFz);
+    if (camHoriz > 0.04) {
+      camFx /= camHoriz;
+      camFz /= camHoriz;
+    } else {
+      camFx = 1;
+      camFz = 0;
+    }
+
     for (const r of this.robots) {
       r.fieldCentric = this.fieldCentric;
+      r.camFwdX = camFx;
+      r.camFwdZ = camFz;
       r.magnetRange = this.physics.magnetSettings.captureRadius;
 
       // Priorité à l'exécution de la trajectoire programmée si la lecture 45s est active
@@ -1337,11 +1377,28 @@ class RoboNexusSimulator {
     }
   }
 
-  setCameraMode(mode) {
+  setCameraMode(mode, keepDriverFlag = false) {
+    if (!keepDriverFlag) {
+      this._mobileDriverView = false;
+    }
     this.cameraMode = mode;
     document.querySelectorAll('#camera-buttons .seg').forEach((b) => {
       b.classList.toggle('active', b.dataset.cam === mode);
     });
+
+    const mobCamBtn = document.getElementById('mob-btn-cam');
+    if (mobCamBtn) {
+      const camNames = {
+        iso: '3D',
+        chase: 'Suivi',
+        top: 'Dessus',
+        side_purple: this._mobileDriverView ? 'Pilote' : 'Côté bleu',
+        side_orange: this._mobileDriverView ? 'Pilote' : 'Côté orange',
+        side_left: 'Gauche',
+        side_right: 'Droite',
+      };
+      mobCamBtn.textContent = `Vue : ${camNames[mode] || '3D'}`;
+    }
 
     this.camera.up.set(0, 1, 0);
 
@@ -1437,6 +1494,29 @@ class RoboNexusSimulator {
       startBtn.textContent = this.match.running ? 'Pause' : 'Lancer';
     }
 
+    // Synchronisation du HUD Smartphone dédié
+    const mobScoreP = document.getElementById('mob-score-purple');
+    const mobScoreO = document.getElementById('mob-score-orange');
+    if (mobScoreP) mobScoreP.textContent = sp.total;
+    if (mobScoreO) mobScoreO.textContent = so.total;
+
+    const mobTimer = document.getElementById('mob-timer');
+    if (mobTimer) {
+      const wholeSec = Math.floor(t);
+      const mMin = Math.floor(wholeSec / 60);
+      const mSec = wholeSec % 60;
+      mobTimer.textContent = `${String(mMin).padStart(2, '0')}:${String(mSec).padStart(2, '0')}`;
+    }
+    const mobPhase = document.getElementById('mob-phase');
+    if (mobPhase) {
+      mobPhase.textContent = badge.textContent;
+      mobPhase.className = `mob-phase ${this.match.phase === 'AUTONOMOUS' ? 'auto' : this.match.phase === 'TELEOP' ? 'teleop' : ''}`;
+    }
+    const mobStart = document.getElementById('mob-btn-start');
+    if (mobStart) {
+      mobStart.textContent = this.match.running ? '⏸' : '▶';
+    }
+
     if (this.match.winnerMessage) {
       this._showBanner(this.match.winnerMessage, true);
     } else if (this.physics.pinningAlert) {
@@ -1464,6 +1544,17 @@ class RoboNexusSimulator {
       document.getElementById('telem-speed').textContent = `${speed.toFixed(2)} m/s`;
       document.getElementById('telem-distance').textContent = `${focus.distanceTraveled.toFixed(2)} m`;
       document.getElementById('telem-held').textContent = `${held} / ${focus.magnets.length}`;
+
+      const mobName = document.getElementById('mob-robot-name');
+      if (mobName) mobName.textContent = focus.shortName;
+      const mobDot = document.getElementById('mob-robot-dot');
+      if (mobDot) mobDot.className = `rq-dot ${focus.team}`;
+      const mobHeld = document.getElementById('mob-held-badge');
+      if (mobHeld) {
+        mobHeld.textContent = `${held}/${focus.magnets.length}`;
+        mobHeld.classList.toggle('carrying', held > 0);
+      }
+
       this._syncMagnetButtonsState(focus);
       this._syncPoseInputsFromRobot(focus, false);
       this._highlightRunningStepInDOM();
@@ -1522,33 +1613,59 @@ class RoboNexusSimulator {
       });
     });
 
+    // Barre mobile des 7 électro-aimants (activation individuelle 1..7 au toucher instantané)
+    const mobPills = document.getElementById('mob-magnet-pills');
+    if (mobPills) {
+      mobPills.innerHTML = focus.magnets
+        .map(
+          (m, idx) => `
+            <button type="button" class="mob-mag-btn" data-mag-idx="${idx}" title="${m.label || 'Aimant ' + (idx + 1)}">
+              ${idx + 1}
+              <span class="mob-mag-pip hidden"></span>
+            </button>`
+        )
+        .join('');
+      mobPills.querySelectorAll('.mob-mag-btn').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const idx = parseInt(btn.dataset.magIdx, 10);
+          focus.selectedMagnetIdx = idx;
+          focus.magnets[idx].active = !focus.magnets[idx].active;
+          this._syncMagnetButtonsState(focus);
+        });
+      });
+    }
+
     this._syncMagnetButtonsState(focus);
   }
 
   _syncMagnetButtonsState(focus) {
-    const box = document.getElementById('magnet-slots-visual');
-    if (!box) return;
-    const btns = box.querySelectorAll('.mag-slot-btn');
-    btns.forEach((btn) => {
-      const idx = parseInt(btn.dataset.magIdx, 10);
-      const m = focus.magnets[idx];
-      if (!m) return;
-      const lockedFlag = m.capturedFlagId !== null ? this.flags.find((f) => f.id === m.capturedFlagId) : null;
+    const syncList = (selector, pipSelector) => {
+      document.querySelectorAll(selector).forEach((btn) => {
+        const idx = parseInt(btn.dataset.magIdx, 10);
+        const m = focus.magnets[idx];
+        if (!m) return;
+        const lockedFlag = m.capturedFlagId !== null ? this.flags.find((f) => f.id === m.capturedFlagId) : null;
 
-      btn.classList.toggle('selected', focus.selectedMagnetIdx === idx);
-      btn.classList.toggle('armed', m.active && !lockedFlag);
-      btn.classList.toggle('locked', !!lockedFlag);
+        btn.classList.toggle('selected', focus.selectedMagnetIdx === idx);
+        btn.classList.toggle('armed', m.active && !lockedFlag);
+        btn.classList.toggle('locked', !!lockedFlag);
 
-      const pip = btn.querySelector('.mag-flag-pip');
-      if (pip) {
-        if (lockedFlag) {
-          pip.classList.remove('hidden');
-          pip.style.background = TEAM_COLORS[lockedFlag.team]?.css || '#fff';
-        } else {
-          pip.classList.add('hidden');
+        const pip = btn.querySelector(pipSelector);
+        if (pip) {
+          if (lockedFlag) {
+            pip.classList.remove('hidden');
+            pip.style.background = TEAM_COLORS[lockedFlag.team]?.css || '#fff';
+          } else {
+            pip.classList.add('hidden');
+          }
         }
-      }
-    });
+      });
+    };
+
+    syncList('#magnet-slots-visual .mag-slot-btn', '.mag-flag-pip');
+    syncList('#mob-magnet-pills .mob-mag-btn', '.mob-mag-pip');
   }
 
   _populateProfileSelectors() {
@@ -1758,6 +1875,11 @@ class RoboNexusSimulator {
 
     document.getElementById('chk-field-centric')?.addEventListener('change', (e) => {
       this.fieldCentric = e.target.checked;
+      const mobRef = document.getElementById('mob-btn-ref');
+      if (mobRef) {
+        mobRef.textContent = this.fieldCentric ? 'Réf : Terrain' : 'Réf : Robot';
+        mobRef.classList.toggle('active-ref', this.fieldCentric);
+      }
     });
     document.getElementById('chk-omni-wheels')?.addEventListener('change', async (e) => {
       this.replaceOmniWheels = e.target.checked;
@@ -1835,6 +1957,132 @@ class RoboNexusSimulator {
     });
     document.getElementById('btn-cfg-apply')?.addEventListener('click', () => {
       this._saveConfigModal();
+    });
+
+    // =====================================================================
+    // COCKPIT SMARTPHONE (Double joystick multi-touch + Aimants 1..7)
+    // =====================================================================
+    this.inputs.bindTouchJoysticks(
+      document.getElementById('joy-move'),
+      document.getElementById('joy-move-knob'),
+      document.getElementById('joy-turn'),
+      document.getElementById('joy-turn-knob')
+    );
+
+    const bindFastTap = (id, fn) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+    };
+
+    bindFastTap('mob-btn-robot', () => this.switchNextRobot());
+
+    bindFastTap('mob-mag-all-on', () => {
+      const r = this.robots.find((x) => x.id === this.focusRobotId) || this.robots[0];
+      if (!r) return;
+      r.magnets.forEach((m) => { m.active = true; });
+      this._syncMagnetButtonsState(r);
+    });
+
+    bindFastTap('mob-mag-all-off', () => {
+      const r = this.robots.find((x) => x.id === this.focusRobotId) || this.robots[0];
+      if (!r) return;
+      r.magnets.forEach((m) => { m.active = false; });
+      this._syncMagnetButtonsState(r);
+    });
+
+    bindFastTap('mob-btn-cam', () => {
+      // Cycle spécial entraînement compétition : 3D -> Pilote (derrière le mur de son camp) -> Suivi -> Dessus
+      const focus = this.robots.find((x) => x.id === this.focusRobotId) || this.robots[0];
+      const driverCam = focus && focus.team === 'orange' ? 'side_orange' : 'side_purple';
+      if (this.cameraMode === 'iso') {
+        this._mobileDriverView = true;
+        this.setCameraMode(driverCam, true);
+      } else if (this._mobileDriverView || this.cameraMode === 'side_purple' || this.cameraMode === 'side_orange') {
+        this._mobileDriverView = false;
+        this.setCameraMode('chase');
+      } else if (this.cameraMode === 'chase') {
+        this.setCameraMode('top');
+      } else {
+        this.setCameraMode('iso');
+      }
+    });
+
+    bindFastTap('mob-btn-ref', () => {
+      this.fieldCentric = !this.fieldCentric;
+      const deskChk = document.getElementById('chk-field-centric');
+      if (deskChk) deskChk.checked = this.fieldCentric;
+      const mobRef = document.getElementById('mob-btn-ref');
+      if (mobRef) {
+        mobRef.textContent = this.fieldCentric ? 'Réf : Terrain' : 'Réf : Robot';
+        mobRef.classList.toggle('active-ref', this.fieldCentric);
+      }
+    });
+
+    bindFastTap('mob-btn-start', () => {
+      const wasReady = this.match.phase === 'READY' || this.match.phase === 'FINISHED';
+      this.match.toggleStartPause();
+      if (wasReady && this.match.running && this.match.mode === 'match' && this.runAutoInMatch) {
+        this.autoTestOnly45s = false;
+        this.traj.startPlayback(this.robots);
+      }
+    });
+
+    bindFastTap('mob-btn-reset', () => {
+      this.resetMatchState();
+    });
+
+    const mobPop = document.getElementById('mob-settings-popover');
+    document.getElementById('mob-btn-settings')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      mobPop?.classList.toggle('hidden');
+    });
+    document.getElementById('mob-btn-close-settings')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      mobPop?.classList.add('hidden');
+    });
+
+    document.getElementById('mob-select-mode')?.addEventListener('change', (e) => {
+      const deskMode = document.getElementById('select-game-mode');
+      if (deskMode) deskMode.value = e.target.value;
+      this.resetMatchState();
+    });
+
+    document.getElementById('mob-select-lineup')?.addEventListener('change', async (e) => {
+      const deskLineup = document.getElementById('select-lineup');
+      if (deskLineup) deskLineup.value = e.target.value;
+      await this.rebuildLineup(e.target.value);
+      this.resetMatchState();
+    });
+
+    document.getElementById('mob-chk-ai')?.addEventListener('change', (e) => {
+      this.othersUseAI = e.target.checked;
+      const deskAi = document.getElementById('chk-others-ai');
+      if (deskAi) deskAi.checked = this.othersUseAI;
+      for (const r of this.robots) r.manualSourceOverride = null;
+      this._applyPilotAssignments();
+      this._renderRobotRoster();
+    });
+
+    document.getElementById('mob-chk-cones')?.addEventListener('change', (e) => {
+      this.showMagnetCones = e.target.checked;
+      const deskCones = document.getElementById('chk-show-mag-cones');
+      if (deskCones) deskCones.checked = this.showMagnetCones;
+    });
+
+    document.getElementById('mob-slider-range')?.addEventListener('input', (e) => {
+      const cm = parseFloat(e.target.value);
+      this.physics.magnetSettings.captureRadius = cm / 100;
+      const mobLbl = document.getElementById('mob-label-range');
+      if (mobLbl) mobLbl.textContent = `${cm.toFixed(1)} cm`;
+      const deskSlider = document.getElementById('slider-magnet-range');
+      const deskLbl = document.getElementById('label-magnet-range');
+      if (deskSlider) deskSlider.value = String(cm);
+      if (deskLbl) deskLbl.textContent = `${cm.toFixed(1)} cm`;
     });
   }
 

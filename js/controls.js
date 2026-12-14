@@ -10,7 +10,164 @@ export class InputController {
     this.prevGamepadButtons = new Map();
     this.connectedGamepads = [];
 
+    // Entrées tactiles multi-touch (Smartphone : Joystick gauche = déplacement, Joystick droit = rotation)
+    this.touchState = {
+      forward: 0,
+      strafe: 0,
+      turn: 0,
+      boost: 1.0,
+      moveActive: false,
+      turnActive: false,
+    };
+
     this._bindEvents();
+  }
+
+  /**
+   * Attache les deux joysticks virtuels multi-touch indépendants (suivi par pointerId).
+   */
+  bindTouchJoysticks(moveZone, moveKnob, turnZone, turnKnob) {
+    const applyResponseCurve = (val, dz = 0.08) => {
+      const abs = Math.abs(val);
+      if (abs < dz) return 0;
+      const norm = Math.min(1, (abs - dz) / (1 - dz));
+      return Math.sign(val) * (0.60 * norm + 0.40 * norm * norm);
+    };
+
+    // --- Joystick Gauche : Déplacement omnidirectionnel (Forward + Strafe) ---
+    if (moveZone && moveKnob) {
+      let movePid = null;
+      let center = { x: 0, y: 0, maxR: 40 };
+
+      const updateMove = (clientX, clientY) => {
+        let dx = clientX - center.x;
+        let dy = clientY - center.y;
+        const dist = Math.hypot(dx, dy);
+        const maxR = center.maxR;
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        moveKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+
+        const rawX = dx / maxR;
+        const rawY = -dy / maxR; // Haut écran = +Forward
+        const radial = Math.min(1, dist / maxR);
+        this.touchState.strafe = applyResponseCurve(rawX);
+        this.touchState.forward = applyResponseCurve(rawY);
+        this.touchState.boost = radial > 0.92 ? 1.12 : 1.0;
+      };
+
+      const resetMove = () => {
+        movePid = null;
+        this.touchState.moveActive = false;
+        this.touchState.forward = 0;
+        this.touchState.strafe = 0;
+        this.touchState.boost = 1.0;
+        moveKnob.style.transform = 'translate(0px, 0px)';
+        moveZone.classList.remove('active');
+      };
+
+      moveZone.addEventListener('pointerdown', (e) => {
+        if (movePid !== null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        movePid = e.pointerId;
+        this.touchState.moveActive = true;
+        moveZone.classList.add('active');
+        try { moveZone.setPointerCapture(e.pointerId); } catch (_) {}
+
+        const ring = moveZone.querySelector('.joy-ring') || moveZone;
+        const rect = ring.getBoundingClientRect();
+        center = {
+          x: rect.left + rect.width * 0.5,
+          y: rect.top + rect.height * 0.5,
+          maxR: Math.max(28, rect.width * 0.34),
+        };
+        updateMove(e.clientX, e.clientY);
+      });
+
+      moveZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== movePid) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateMove(e.clientX, e.clientY);
+      });
+
+      const endMove = (e) => {
+        if (e.pointerId !== movePid) return;
+        e.stopPropagation();
+        resetMove();
+      };
+      moveZone.addEventListener('pointerup', endMove);
+      moveZone.addEventListener('pointercancel', endMove);
+      moveZone.addEventListener('lostpointercapture', resetMove);
+    }
+
+    // --- Joystick Droit : Rotation pure (Turn gauche / droite) ---
+    if (turnZone && turnKnob) {
+      let turnPid = null;
+      let center = { x: 0, y: 0, maxR: 40 };
+
+      const updateTurn = (clientX, clientY) => {
+        let dx = clientX - center.x;
+        let dy = clientY - center.y;
+        const dist = Math.hypot(dx, dy);
+        const maxR = center.maxR;
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        // Visuellement amorti sur Y pour bien montrer l'axe de rotation horizontal
+        turnKnob.style.transform = `translate(${dx.toFixed(1)}px, ${(dy * 0.32).toFixed(1)}px)`;
+
+        const rawTurn = Math.max(-1, Math.min(1, dx / maxR));
+        this.touchState.turn = applyResponseCurve(rawTurn, 0.07);
+      };
+
+      const resetTurn = () => {
+        turnPid = null;
+        this.touchState.turnActive = false;
+        this.touchState.turn = 0;
+        turnKnob.style.transform = 'translate(0px, 0px)';
+        turnZone.classList.remove('active');
+      };
+
+      turnZone.addEventListener('pointerdown', (e) => {
+        if (turnPid !== null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        turnPid = e.pointerId;
+        this.touchState.turnActive = true;
+        turnZone.classList.add('active');
+        try { turnZone.setPointerCapture(e.pointerId); } catch (_) {}
+
+        const ring = turnZone.querySelector('.joy-ring') || turnZone;
+        const rect = ring.getBoundingClientRect();
+        center = {
+          x: rect.left + rect.width * 0.5,
+          y: rect.top + rect.height * 0.5,
+          maxR: Math.max(28, rect.width * 0.34),
+        };
+        updateTurn(e.clientX, e.clientY);
+      });
+
+      turnZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== turnPid) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateTurn(e.clientX, e.clientY);
+      });
+
+      const endTurn = (e) => {
+        if (e.pointerId !== turnPid) return;
+        e.stopPropagation();
+        resetTurn();
+      };
+      turnZone.addEventListener('pointerup', endTurn);
+      turnZone.addEventListener('pointercancel', endTurn);
+      turnZone.addEventListener('lostpointercapture', resetTurn);
+    }
   }
 
   _bindEvents() {
@@ -156,13 +313,26 @@ export class InputController {
     if (source === 'auto_p1') {
       const k = this._sampleKeyboard1();
       const g = this._sampleGamepad(0, robotId);
-      return this._mergeInputs(k, g);
+      const base = this._mergeInputs(k, g);
+      return this._overlayTouchInput(base);
     }
-    if (source === 'kb1') return this._sampleKeyboard1();
+    if (source === 'kb1') return this._overlayTouchInput(this._sampleKeyboard1());
     if (source === 'kb2') return this._sampleKeyboard2();
     if (source === 'gp0') return this._sampleGamepad(0, robotId);
     if (source === 'gp1') return this._sampleGamepad(1, robotId);
     return { forward: 0, strafe: 0, turn: 0, boost: 1.0, liftDelta: 0 };
+  }
+
+  _overlayTouchInput(base) {
+    if (!this.touchState.moveActive && !this.touchState.turnActive) {
+      return base;
+    }
+    return {
+      forward: this.touchState.moveActive ? this.touchState.forward : base.forward,
+      strafe: this.touchState.moveActive ? this.touchState.strafe : base.strafe,
+      turn: this.touchState.turnActive ? this.touchState.turn : base.turn,
+      boost: this.touchState.moveActive ? this.touchState.boost : (base.boost || 1.0),
+    };
   }
 
   _sampleKeyboard1() {

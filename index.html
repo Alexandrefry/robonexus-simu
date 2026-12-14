@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DaVinciBot — Simulateur RoboNexus</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
@@ -131,6 +131,111 @@
         <div><span>Distance</span><strong id="telem-distance">0.00 m</strong></div>
         <div><span>Drapeaux</span><strong id="telem-held">0 / 7</strong></div>
         <div><span>Manette</span><strong id="telem-gamepad">—</strong></div>
+      </div>
+
+      <!-- COCKPIT MOBILE DÉDIÉ (Uniquement affiché sur smartphone / écran tactile, invisible sur PC) -->
+      <div id="mobile-cockpit" class="mobile-cockpit" aria-label="Interface mobile">
+        <!-- Barre supérieure épurée -->
+        <div class="mob-topbar">
+          <div class="mob-left-group">
+            <button type="button" id="mob-btn-robot" class="mob-pill mob-robot-btn" title="Changer de robot">
+              <i id="mob-robot-dot" class="rq-dot purple"></i>
+              <span id="mob-robot-name">Hermès</span>
+              <span class="mob-swap-icon">⇄</span>
+            </button>
+            <span id="mob-held-badge" class="mob-held-badge" title="Drapeaux portés">0/7</span>
+          </div>
+
+          <div class="mob-scoreboard">
+            <span id="mob-score-purple" class="mob-score blue">0</span>
+            <div class="mob-clock">
+              <span id="mob-timer" class="mob-timer">00:00</span>
+              <span id="mob-phase" class="mob-phase">Libre</span>
+            </div>
+            <span id="mob-score-orange" class="mob-score orange">0</span>
+          </div>
+
+          <div class="mob-right-group">
+            <button type="button" id="mob-btn-start" class="mob-icon-btn primary" title="Lancer / Pause">▶</button>
+            <button type="button" id="mob-btn-reset" class="mob-icon-btn" title="Réinitialiser">↺</button>
+            <button type="button" id="mob-btn-settings" class="mob-icon-btn" title="Options rapides">⚙</button>
+          </div>
+        </div>
+
+        <!-- Boutons rapides Vue & Référentiel en haut à gauche -->
+        <div class="mob-quick-pills">
+          <button type="button" id="mob-btn-cam" class="mob-mini-pill">Vue : 3D</button>
+          <button type="button" id="mob-btn-ref" class="mob-mini-pill">Réf : Robot</button>
+        </div>
+
+        <!-- Panneau d'options rapides repliable -->
+        <div id="mob-settings-popover" class="mob-settings-popover hidden">
+          <div class="mob-pop-head">
+            <span>Options d'entraînement</span>
+            <button type="button" id="mob-btn-close-settings" class="mob-pop-close">✕</button>
+          </div>
+          <label class="mob-pop-row">
+            <span>Mode</span>
+            <select id="mob-select-mode" class="select">
+              <option value="practice" selected>Libre</option>
+              <option value="match">Match 3:00</option>
+              <option value="tiebreaker">Golden Flag</option>
+            </select>
+          </label>
+          <label class="mob-pop-row">
+            <span>Robots</span>
+            <select id="mob-select-lineup" class="select">
+              <option value="2v2">4 robots (2v2)</option>
+              <option value="1v1">Duel (1v1)</option>
+              <option value="1v0">Solo (1 robot)</option>
+            </select>
+          </label>
+          <label class="mob-pop-check">
+            <input type="checkbox" id="mob-chk-ai" />
+            <span>Activer l'IA sur les autres robots</span>
+          </label>
+          <label class="mob-pop-check">
+            <input type="checkbox" id="mob-chk-cones" checked />
+            <span>Afficher la zone des aimants</span>
+          </label>
+          <div class="mob-pop-slider">
+            <div class="row between">
+              <span>Portée aimants</span>
+              <strong id="mob-label-range" class="value">9.0 cm</strong>
+            </div>
+            <input type="range" id="mob-slider-range" min="2.0" max="24.0" step="0.5" value="9.0" />
+          </div>
+        </div>
+
+        <!-- Barre d'activation des 7 électro-aimants (un par un + Tout / Lâcher) -->
+        <div id="mob-magnet-dock" class="mob-magnet-dock">
+          <div id="mob-magnet-pills" class="mob-magnet-pills"></div>
+          <div class="mob-magnet-actions">
+            <button type="button" id="mob-mag-all-on" class="mob-mag-act on">Tout ON</button>
+            <button type="button" id="mob-mag-all-off" class="mob-mag-act off">Lâcher</button>
+          </div>
+        </div>
+
+        <!-- Double Joystick Tactile Multi-Touch : Gauche = Déplacement, Droite = Rotation -->
+        <div id="joy-move" class="mob-joystick mob-joy-left">
+          <div class="joy-ring">
+            <span class="joy-tick up"></span>
+            <span class="joy-tick down"></span>
+            <span class="joy-tick left"></span>
+            <span class="joy-tick right"></span>
+            <div id="joy-move-knob" class="joy-knob"></div>
+          </div>
+          <span class="joy-caption">Déplacement</span>
+        </div>
+
+        <div id="joy-turn" class="mob-joystick mob-joy-right">
+          <div class="joy-ring joy-ring-turn">
+            <span class="joy-arc-hint left">↺</span>
+            <span class="joy-arc-hint right">↻</span>
+            <div id="joy-turn-knob" class="joy-knob"></div>
+          </div>
+          <span class="joy-caption">Rotation</span>
+        </div>
       </div>
     </section>
 

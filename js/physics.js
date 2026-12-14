@@ -77,12 +77,12 @@ export class PhysicsEngine {
     }
 
     if (r.fieldCentric) {
-      // Pilotage référentiel table (vue tactique dessus : Haut = -X violet / ou selon caméra)
-      // En vue dessus standard : Haut écran = -X (camp Violet), Bas = +X (camp Orange), Gauche = +Z, Droite = -Z
-      // Pour rester intuitif : Forward = vers le camp adverse (+X pour Violet, -X pour Orange) ou axe écran :
-      // Utilisons l'axe écran universel : Haut (fwd>0) -> -X monde, Droite (str>0) -> -Z monde
-      targetVx = -fwd * maxV;
-      targetVz = -str * maxV;
+      // Pilotage référentiel terrain aligné sur l'orientation horizontale de la caméra active :
+      // Haut (fwd > 0) = s'éloigne de la caméra (vers le haut de l'écran), Droite (str > 0) = vers la droite de l'écran !
+      const fx = typeof r.camFwdX === 'number' ? r.camFwdX : -1;
+      const fz = typeof r.camFwdZ === 'number' ? r.camFwdZ : 0;
+      targetVx = (fwd * fx - str * fz) * maxV;
+      targetVz = (fwd * fz + str * fx) * maxV;
     } else {
       const c = Math.cos(r.yaw);
       const s = Math.sin(r.yaw);
