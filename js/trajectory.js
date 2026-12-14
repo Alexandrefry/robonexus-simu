@@ -1,57 +1,20 @@
 import * as THREE from 'three';
 
-const STORAGE_KEY = 'dvb_robonexus_trajectories_v1';
+const LEGACY_STORAGE_KEYS = ['dvb_robonexus_trajectories_v1'];
+const STORAGE_KEY = 'dvb_robonexus_trajectories_v2';
 
 /**
- * Stratégie autonome 45s pré-configurée pour Hermès & Argos (Équipe Bleue) :
- * Chaque robot collecte 3 drapeaux de son demi-terrain en respectant l'ordre physique
- * des aimants, rentre dans sa zone de départ 70x70 cm, relâche ses 3 drapeaux (+9 pts chacun
- * avec le bonus autonome +1 pt/drapeau = 18 pts garantis en ~20 s) puis recule pour libérer la zone.
+ * Stratégie vierge par défaut : aucun mouvement prédéfini dans l'historique.
  */
 export function createDefaultStrategies() {
   return [
     {
-      id: 'strat_blue_6flags',
-      name: 'Ouverture Bleue · 6 Drapeaux (18 pts)',
-      createdAt: '2026-12-14',
+      id: 'strat_1',
+      name: 'Stratégie #1',
+      createdAt: new Date().toISOString().slice(0, 10),
       robots: {
-        r1: [
-          { id: 's1', label: 'Approche Drapeau G1', x: -1.00, z: 1.50, yawDeg: -50, speedPct: 95, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 's2', label: 'Collecte Drapeau Av-G', x: -0.52, z: 0.75, yawDeg: 30, speedPct: 85, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 's3', label: 'Collecte Drapeau Centre-G', x: -1.00, z: 0.50, yawDeg: 165, speedPct: 85, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 's4', label: 'Retour Zone Bleue G', x: -1.65, z: 0.75, yawDeg: 0, speedPct: 90, waitSec: 0.25, magnetAction: 'drop_all', customMagnets: [false,false,false,false,false,false,false] },
-          { id: 's5', label: 'Dégagement hors zone', x: -1.12, z: 0.75, yawDeg: 0, speedPct: 75, waitSec: 0.10, magnetAction: 'keep', customMagnets: [false,false,false,false,false,false,false] },
-        ],
-        r2: [
-          { id: 'a1', label: 'Approche Drapeau D1', x: -1.00, z: -1.50, yawDeg: 50, speedPct: 95, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'a2', label: 'Collecte Drapeau Av-D', x: -0.52, z: -0.75, yawDeg: -30, speedPct: 85, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'a3', label: 'Collecte Drapeau Centre-D', x: -1.00, z: -0.50, yawDeg: -165, speedPct: 85, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'a4', label: 'Retour Zone Bleue D', x: -1.65, z: -0.75, yawDeg: 0, speedPct: 90, waitSec: 0.25, magnetAction: 'drop_all', customMagnets: [false,false,false,false,false,false,false] },
-          { id: 'a5', label: 'Dégagement hors zone', x: -1.12, z: -0.75, yawDeg: 0, speedPct: 75, waitSec: 0.10, magnetAction: 'keep', customMagnets: [false,false,false,false,false,false,false] },
-        ],
-        r3: [],
-        r4: [],
-      },
-    },
-    {
-      id: 'strat_rush_steal',
-      name: 'Rush Couloir · Vol Adverse (+5 pts)',
-      createdAt: '2026-12-14',
-      robots: {
-        r1: [
-          { id: 'r1_1', label: 'Entrée Couloir Gauche 60cm', x: -0.55, z: 1.70, yawDeg: 0, speedPct: 100, waitSec: 0.0, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r1_2', label: 'Franchissement Arche 50cm', x: 0.55, z: 1.70, yawDeg: 0, speedPct: 100, waitSec: 0.0, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r1_3', label: 'Vol Drapeau Orange G', x: 1.00, z: 1.50, yawDeg: 25, speedPct: 85, waitSec: 0.20, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r1_4', label: 'Retour Couloir Gauche', x: -0.55, z: 1.70, yawDeg: 180, speedPct: 105, waitSec: 0.0, magnetAction: 'keep', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r1_5', label: 'Dépôt Vol Zone Bleue G', x: -1.65, z: 0.75, yawDeg: 135, speedPct: 90, waitSec: 0.25, magnetAction: 'drop_all', customMagnets: [false,false,false,false,false,false,false] },
-          { id: 'r1_6', label: 'Sortie de zone', x: -1.15, z: 0.75, yawDeg: 0, speedPct: 80, waitSec: 0.10, magnetAction: 'keep', customMagnets: [false,false,false,false,false,false,false] },
-        ],
-        r2: [
-          { id: 'r2_1', label: 'Collecte Drapeau Centre', x: -0.52, z: 0.00, yawDeg: 0, speedPct: 90, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r2_2', label: 'Collecte Drapeau Av-D', x: -0.52, z: -0.75, yawDeg: -90, speedPct: 85, waitSec: 0.15, magnetAction: 'arm_all', customMagnets: [true,true,true,true,true,true,true] },
-          { id: 'r2_3', label: 'Dépôt Zone Bleue D', x: -1.65, z: -0.75, yawDeg: 180, speedPct: 90, waitSec: 0.25, magnetAction: 'drop_all', customMagnets: [false,false,false,false,false,false,false] },
-          { id: 'r2_4', label: 'Dégagement', x: -1.15, z: -0.75, yawDeg: 0, speedPct: 80, waitSec: 0.10, magnetAction: 'keep', customMagnets: [false,false,false,false,false,false,false] },
-        ],
+        r1: [],
+        r2: [],
         r3: [],
         r4: [],
       },
@@ -106,8 +69,8 @@ export class TrajectoryManager {
     this.strategies = this._loadStrategies();
     this.activeStrategyId = this.strategies[0]?.id;
 
-    // État d'édition 3D sur le terrain
-    this.interactiveMode = true; // Manipulation directe du robot / waypoints à la souris
+    // État d'édition 3D sur le terrain (inactif par défaut en mode pilotage libre)
+    this.interactiveMode = false;
     this.selectedStepIdx = -1;
     this.playbackActive = false;
     this.playbackState = new Map(); // robotId -> { stepIdx, waitTimer, arrived, segApplied, finished }
@@ -129,6 +92,9 @@ export class TrajectoryManager {
 
   _loadStrategies() {
     try {
+      for (const k of LEGACY_STORAGE_KEYS) {
+        localStorage.removeItem(k);
+      }
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);

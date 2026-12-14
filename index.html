@@ -35,8 +35,8 @@
         <span class="score-value" id="score-purple">0</span>
       </div>
       <div class="clock">
-        <span class="phase" id="match-phase-badge">Prêt</span>
-        <span class="timer" id="match-timer">03:00.0</span>
+        <span class="phase" id="match-phase-badge">Libre</span>
+        <span class="timer" id="match-timer">00:00.0</span>
       </div>
       <div class="score team-orange">
         <span class="score-value" id="score-orange">0</span>
@@ -48,8 +48,8 @@
       <button id="btn-match-start" class="btn btn-primary">Lancer</button>
       <button id="btn-match-reset" class="btn">Reset</button>
       <select id="select-game-mode" class="select">
+        <option value="practice" selected>Entraînement libre</option>
         <option value="match">Match 3:00</option>
-        <option value="practice">Entraînement libre</option>
         <option value="tiebreaker">Golden Flag</option>
       </select>
       <span class="sep"></span>
@@ -145,14 +145,14 @@
         <div id="robot-quick-grid" class="robot-quick-grid"></div>
       </section>
 
-      <!-- Onglets Droite : Éditeur Trajectoire 45s vs Configuration Match -->
+      <!-- Onglets Droite : Pilotage & Robots par défaut vs Éditeur Trajectoire 45s -->
       <div class="right-tabs">
-        <button class="rtab active" data-rtab="traj">Trajectoire 45s</button>
-        <button class="rtab" data-rtab="config">Match & Robots</button>
+        <button class="rtab active" data-rtab="config">Pilotage & Robots</button>
+        <button class="rtab" data-rtab="traj">Trajectoire 45s</button>
       </div>
 
-      <!-- ONGLET 1 : ÉDITEUR & HISTORIQUE DE TRAJECTOIRES AUTONOMES (45s) -->
-      <div id="rtab-pane-traj" class="rtab-pane">
+      <!-- ONGLET : ÉDITEUR & HISTORIQUE DE TRAJECTOIRES AUTONOMES (45s) -->
+      <div id="rtab-pane-traj" class="rtab-pane hidden">
         <section class="card">
           <div class="card-head">
             <h3>Stratégie autonome</h3>
@@ -223,8 +223,8 @@
         </section>
       </div>
 
-      <!-- ONGLET 2 : CONFIGURATION MATCH & ROBOTS -->
-      <div id="rtab-pane-config" class="rtab-pane hidden">
+      <!-- ONGLET PAR DÉFAUT : PILOTAGE LIBRE & CONFIGURATION ROBOTS -->
+      <div id="rtab-pane-config" class="rtab-pane">
         <section class="card">
           <div class="card-head"><h3>Rôles des 4 robots</h3></div>
           <div id="robot-roster" class="roster"></div>

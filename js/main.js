@@ -33,7 +33,7 @@ class RoboNexusSimulator {
     this.othersUseAI = false;
     this.selectedProfileId = null;
 
-    this.rightTab = 'traj'; // 'traj' | 'config'
+    this.rightTab = 'config'; // 'config' (Pilotage libre par défaut) | 'traj' (Éditeur Trajectoire 45s)
     this.useMouseGizmo = true;
     this.runAutoInMatch = true;
     this.autoTestOnly45s = false;
@@ -763,14 +763,15 @@ class RoboNexusSimulator {
         const isActive = r.id === this.focusRobotId;
         const stepCount = this.traj.getRobotSteps(r.id).length;
         const teamShort = r.team === 'purple' ? 'Bleu' : 'Orange';
+        const showBadge = this.rightTab === 'traj' || stepCount > 0;
         return `
           <button type="button" class="rq-btn ${isActive ? 'active' : ''}" data-robot-id="${r.id}"
-                  title="Sélectionner ${r.name} (${stepCount} étape(s) programmée(s))">
+                  title="Sélectionner ${r.name}">
             <span class="rq-left">
               <i class="rq-dot ${r.team}"></i>
               <span class="rq-name">${r.shortName} · ${teamShort}</span>
             </span>
-            <span class="rq-count">${stepCount} pt${stepCount > 1 ? 's' : ''}</span>
+            ${showBadge ? `<span class="rq-count">${stepCount} pt${stepCount > 1 ? 's' : ''}</span>` : ''}
           </button>`;
       })
       .join('');
@@ -1072,6 +1073,11 @@ class RoboNexusSimulator {
   }
 
   startAutonomous45sTest() {
+    const hasAnyStep = this.robots.some((r) => this.traj.hasTrajectoryFor(r.id));
+    if (!hasAnyStep) {
+      this._showBanner('Aucun mouvement enregistré : déplacez un robot puis cliquez sur + Sauvegarder (P) avant de tester les 45s.', false);
+      return;
+    }
     const modeSel = document.getElementById('select-game-mode');
     if (modeSel) modeSel.value = 'match';
     this.resetMatchState();
@@ -1082,7 +1088,7 @@ class RoboNexusSimulator {
   }
 
   resetMatchState() {
-    const gameMode = document.getElementById('select-game-mode')?.value || 'match';
+    const gameMode = document.getElementById('select-game-mode')?.value || 'practice';
     this.traj.stopPlayback();
     this.autoTestOnly45s = false;
     this._lastHighlightedPlaybackStep = -2;
@@ -1129,7 +1135,7 @@ class RoboNexusSimulator {
         this.setCameraMode(next);
       },
       onRecordWaypoint: () => {
-        if (!this.traj.playbackActive) {
+        if (this.rightTab === 'traj' && !this.traj.playbackActive) {
           this._recordCurrentWaypointFromUI();
         }
       },
@@ -1319,6 +1325,8 @@ class RoboNexusSimulator {
     });
 
     const focus = this.robots.find((r) => r.id === this.focusRobotId) || this.robots[0];
+    const inTrajView = this.rightTab === 'traj' || this.traj.playbackActive;
+    this.traj.visualGroup.visible = inTrajView;
     this.traj.interactiveMode = this.useMouseGizmo && this.rightTab === 'traj';
     this.traj.syncGizmoToRobot(focus, this.traj.interactiveMode);
 
@@ -1578,7 +1586,7 @@ class RoboNexusSimulator {
     document.getElementById('btn-switch-robot')?.addEventListener('click', () => this.switchNextRobot());
     document.getElementById('btn-hud-switch')?.addEventListener('click', () => this.switchNextRobot());
 
-    // Onglets panneau droit (Trajectoire 45s vs Match & Robots)
+    // Onglets panneau droit (Pilotage & Robots par défaut vs Trajectoire 45s)
     document.querySelectorAll('.right-tabs .rtab').forEach((tabBtn) => {
       tabBtn.addEventListener('click', () => {
         this.rightTab = tabBtn.dataset.rtab;
@@ -1587,6 +1595,10 @@ class RoboNexusSimulator {
         );
         document.getElementById('rtab-pane-traj')?.classList.toggle('hidden', this.rightTab !== 'traj');
         document.getElementById('rtab-pane-config')?.classList.toggle('hidden', this.rightTab !== 'config');
+        this._renderQuickRobotGrid();
+        if (this.rightTab === 'traj') {
+          this._renderTrajectoryPanel();
+        }
       });
     });
 

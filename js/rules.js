@@ -6,9 +6,9 @@ import { ARENA, FLAG_SPEC, MATCH_RULES } from './constants.js';
  */
 export class MatchManager {
   constructor() {
-    this.mode = 'match'; // 'match' (3:00 = 45s Auto + 2m15s Teleop) | 'practice' (libre + chrono) | 'tiebreaker' (Golden Flag)
-    this.phase = 'READY'; // 'READY' | 'AUTONOMOUS' | 'TELEOP' | 'FINISHED'
-    this.timeRemaining = MATCH_RULES.TOTAL_DURATION;
+    this.mode = 'practice'; // 'practice' (libre par défaut) | 'match' (3:00 = 45s Auto + 2m15s Teleop) | 'tiebreaker' (Golden Flag)
+    this.phase = 'PRACTICE'; // 'READY' | 'AUTONOMOUS' | 'TELEOP' | 'FINISHED' | 'PRACTICE'
+    this.timeRemaining = 0;
     this.elapsedTime = 0;
     this.running = false;
     this.winnerMessage = '';
